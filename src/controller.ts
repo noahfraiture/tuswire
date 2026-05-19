@@ -7,8 +7,8 @@ import {
 import { findActionBindings, findFileInput } from "./bindings";
 import type {
     ActionBinding,
-    TusEventDetail,
-    TusEventName,
+    EventDetail,
+    EventName,
     UploadState,
 } from "./types";
 
@@ -55,10 +55,7 @@ export class Controller {
         this.actions = [];
     }
 
-    private emit(
-        name: TusEventName,
-        detail: Partial<TusEventDetail> = {},
-    ): void {
+    private emit(name: EventName, detail: Partial<EventDetail> = {}): void {
         this.root.dispatchEvent(
             new CustomEvent(name, {
                 bubbles: true,

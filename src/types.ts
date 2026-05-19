@@ -9,9 +9,9 @@ export type UploadState =
     | "error"
     | "cancelled";
 
-export type TusAction = "start" | "pause" | "resume" | "cancel" | "reset";
+export type Action = "start" | "pause" | "resume" | "cancel" | "reset";
 
-export type TusEventName =
+export type EventName =
     | "tus:selected"
     | "tus:start"
     | "tus:pause"
@@ -22,11 +22,11 @@ export type TusEventName =
     | "tus:reset";
 
 export type ActionBinding = {
-    action: TusAction;
+    action: Action;
     element: HTMLElement;
 };
 
-export type TusEventDetail = {
+export type EventDetail = {
     state: UploadState;
     file: File | null;
     upload: Upload | null;

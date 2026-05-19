@@ -1,9 +1,9 @@
 export { Controller } from "./controller";
 export { bindUpload, scan, start, unbindUpload } from "./lifecycle";
 export type {
+    Action,
     ActionBinding,
-    TusAction,
-    TusEventDetail,
-    TusEventName,
+    EventDetail,
+    EventName,
     UploadState,
 } from "./types";

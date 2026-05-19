@@ -1,6 +1,6 @@
-import type { ActionBinding, TusAction } from "./types";
+import type { Action, ActionBinding } from "./types";
 
-const actions = new Set<TusAction>([
+const actions = new Set<Action>([
     "start",
     "pause",
     "resume",
@@ -55,16 +55,16 @@ function isOwnedByRoot(root: Element, element: Element): boolean {
     return element.closest("[tus-upload]") === root;
 }
 
-function readAction(element: Element): TusAction {
+function readAction(element: Element): Action {
     const value = element.getAttribute("tus-action");
 
-    if (!value || !actions.has(value as TusAction)) {
+    if (!value || !actions.has(value as Action)) {
         throw new Error(
             '[tus-action] must be one of "start", "pause", "resume", "cancel", or "reset"',
         );
     }
 
-    return value as TusAction;
+    return value as Action;
 }
 
 function isActivatableElement(element: Element): element is HTMLElement {
