@@ -5,7 +5,12 @@ import {
     readRequiredAttribute,
 } from "./attributes";
 import { findActionBindings, findFileInput } from "./bindings";
-import type { ActionBinding, UploadState } from "./types";
+import type {
+    ActionBinding,
+    TusEventDetail,
+    TusEventName,
+    UploadState,
+} from "./types";
 
 export class Controller {
     root: Element;
@@ -48,5 +53,24 @@ export class Controller {
     stop(): void {}
     destroy(): void {
         this.actions = [];
+    }
+
+    private emit(
+        name: TusEventName,
+        detail: Partial<TusEventDetail> = {},
+    ): void {
+        this.root.dispatchEvent(
+            new CustomEvent(name, {
+                bubbles: true,
+                detail: {
+                    state: this.state,
+                    file: this.file,
+                    upload: this.upload,
+                    uploadUrl: this.uploadUrl,
+                    error: this.error,
+                    ...detail,
+                },
+            }),
+        );
     }
 }
