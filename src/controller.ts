@@ -36,9 +36,15 @@ export class Controller {
         this.endpoint = readRequiredAttribute(root, "tus-endpoint");
         this.chunkSize = parseChunkSize(root.getAttribute("tus-chunk-size"));
         this.auto = root.hasAttribute("tus-auto");
-        this.resumePrevious = root.hasAttribute("tus-resume");
+        this.resumePrevious = root.hasAttribute("tus-resume-previous");
         this.metadata = parseJsonAttribute(root, "tus-metadata");
         this.headers = parseJsonAttribute(root, "tus-headers");
+
+        if (root.hasAttribute("tus-resume")) {
+            throw new Error(
+                "[tus-upload] uses [tus-resume-previous] to restore previous uploads; [tus-resume] is an action attribute for activatable elements",
+            );
+        }
 
         this.fileInput = findFileInput(root);
         this.actions = findActionBindings(root);
