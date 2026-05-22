@@ -7,12 +7,12 @@ It wraps `tus-js-client` and lets plain HTML describe common upload behavior: se
 The goal is to make resumable uploads feel natural in server-rendered or progressively enhanced applications, without requiring a frontend framework.
 
 ```html
-<form tus-upload tus-endpoint="/files/" tus-chunk-size="16mb" tus-resume>
+<form tus-upload tus-endpoint="/files/" tus-chunk-size="16mb" tus-resume-previous>
   <input type="file" tus-file>
 
-  <button type="button" tus-action="start">Upload</button>
-  <button type="button" tus-action="pause">Pause</button>
-  <button type="button" tus-action="resume">Resume</button>
+  <button type="button" tus-start>Upload</button>
+  <button type="button" tus-pause>Pause</button>
+  <button type="button" tus-resume>Resume</button>
 </form>
 ```
 
@@ -41,17 +41,24 @@ form.addEventListener("tus:error", (event) => {
 
 ## Planned API
 
+The API has two separate concepts:
+
+- Command attributes use hyphenated names such as `tus-start`.
+- Lifecycle events use colon names such as `tus:start`.
+
+This keeps command triggers and event notifications distinct.
+
 ### Root
 
 ```html
-<form tus-upload tus-endpoint="/files/">
+<form tus-upload tus-endpoint="/files/" tus-resume-previous>
 ```
 
 - `tus-upload`: creates one upload controller for the element.
 - `tus-endpoint`: required tus server endpoint.
 - `tus-chunk-size`: optional chunk size, such as `16mb`.
 - `tus-auto`: optionally start after file selection.
-- `tus-resume`: optionally resume previous uploads.
+- `tus-resume-previous`: optionally look for a previous upload and resume from it.
 - `tus-metadata`: optional static JSON metadata.
 - `tus-headers`: optional static JSON headers.
 
@@ -63,13 +70,57 @@ form.addEventListener("tus:error", (event) => {
 
 ### Actions
 
+Action attributes mark activatable elements that should run an upload command.
+
+Supported activatable elements are:
+
+- `<button>`
+- `<a href="...">`
+- `<input type="button">`
+- `<input type="submit">`
+- `<input type="reset">`
+- `<input type="image">`
+
 ```html
-<button type="button" tus-action="start">Upload</button>
-<button type="button" tus-action="pause">Pause</button>
-<button type="button" tus-action="resume">Resume</button>
-<button type="button" tus-action="cancel">Cancel</button>
-<button type="button" tus-action="reset">Reset</button>
+<button type="button" tus-start>Upload</button>
+<button type="button" tus-pause>Pause</button>
+<button type="button" tus-resume>Resume</button>
+<button type="button" tus-cancel>Cancel</button>
+<button type="button" tus-reset>Reset</button>
 ```
+
+The command attributes are:
+
+- `tus-start`: start the selected file upload.
+- `tus-pause`: pause the current upload.
+- `tus-resume`: resume the current paused upload.
+- `tus-cancel`: cancel and terminate the current upload.
+- `tus-reset`: reset the controller state.
+
+`tus-resume` is only the resume command. Previous upload restoration is configured on the root with `tus-resume-previous`.
+
+### JavaScript Commands
+
+The framework-independent JavaScript command API should accept an element or event so the library can find the nearest `[tus-upload]` controller.
+
+Planned shape:
+
+```js
+tuswire.start(elementOrEvent);
+tuswire.pause(elementOrEvent);
+tuswire.resume(elementOrEvent);
+tuswire.cancel(elementOrEvent);
+tuswire.reset(elementOrEvent);
+```
+
+Examples:
+
+```html
+<button x-on:click="tuswire.start($event)">Upload</button>
+<div hx-on:htmx:before-request="tuswire.start(event)"></div>
+```
+
+Framework-specific helpers such as Alpine magic properties are not part of the initial API.
 
 ### Events
 
@@ -83,6 +134,8 @@ form.addEventListener("tus:error", (event) => {
 - `tus:error`
 - `tus:cancel`
 - `tus:reset`
+
+Events are notifications, not commands. For example, `tus-start` is the command attribute, while `tus:start` is the event emitted when the start command runs.
 
 Event details should include useful context such as:
 

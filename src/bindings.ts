@@ -1,12 +1,16 @@
 import type { Action, ActionBinding } from "./types";
 
-const actions = new Set<Action>([
-    "start",
-    "pause",
-    "resume",
-    "cancel",
-    "reset",
-]);
+const actionAttributes: Array<{ action: Action; attribute: string }> = [
+    { action: "start", attribute: "tus-start" },
+    { action: "pause", attribute: "tus-pause" },
+    { action: "resume", attribute: "tus-resume" },
+    { action: "cancel", attribute: "tus-cancel" },
+    { action: "reset", attribute: "tus-reset" },
+];
+
+const actionSelector = actionAttributes
+    .map(({ attribute }) => `[${attribute}]`)
+    .join(", ");
 
 export function findFileInput(root: Element): HTMLInputElement {
     const elements = Array.from(root.querySelectorAll("[tus-file]")).filter(
@@ -24,23 +28,33 @@ export function findFileInput(root: Element): HTMLInputElement {
     const element = elements[0];
 
     if (!(element instanceof HTMLInputElement) || element.type !== "file") {
-        throw new Error("[tus-file] must be used on <input type=\"file\">");
+        throw new Error('[tus-file] must be used on <input type="file">');
     }
 
     return element;
 }
 
 export function findActionBindings(root: Element): ActionBinding[] {
-    const elements = Array.from(root.querySelectorAll("[tus-action]")).filter(
+    const oldActionElements = Array.from(
+        root.querySelectorAll("[tus-action]"),
+    ).filter((element) => isOwnedByRoot(root, element));
+
+    if (oldActionElements.length > 0) {
+        throw new Error(
+            "[tus-action] is no longer supported; use [tus-start], [tus-pause], [tus-resume], [tus-cancel], or [tus-reset]",
+        );
+    }
+
+    const elements = Array.from(root.querySelectorAll(actionSelector)).filter(
         (element) => isOwnedByRoot(root, element),
     );
 
     return elements.map((element) => {
         const action = readAction(element);
 
-        if (!isActivatableElement(element)) {
+        if (!isActivableElement(element)) {
             throw new Error(
-                `[tus-action="${action}"] must be used on an activatable element`,
+                `[${getActionAttribute(action)}] must be used on an activatable element`,
             );
         }
 
@@ -56,18 +70,26 @@ function isOwnedByRoot(root: Element, element: Element): boolean {
 }
 
 function readAction(element: Element): Action {
-    const value = element.getAttribute("tus-action");
+    const matches = actionAttributes.filter(({ attribute }) =>
+        element.hasAttribute(attribute),
+    );
 
-    if (!value || !actions.has(value as Action)) {
+    if (matches.length !== 1) {
         throw new Error(
-            '[tus-action] must be one of "start", "pause", "resume", "cancel", or "reset"',
+            "Action elements must have exactly one command attribute: [tus-start], [tus-pause], [tus-resume], [tus-cancel], or [tus-reset]",
         );
     }
 
-    return value as Action;
+    return matches[0].action;
 }
 
-function isActivatableElement(element: Element): element is HTMLElement {
+function getActionAttribute(action: Action): string {
+    return (
+        actionAttributes.find((item) => item.action === action)?.attribute ?? ""
+    );
+}
+
+function isActivableElement(element: Element): element is HTMLElement {
     if (element instanceof HTMLButtonElement) {
         return true;
     }

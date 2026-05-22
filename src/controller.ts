@@ -43,6 +43,7 @@ export class Controller {
         this.fileInput = findFileInput(root);
         this.actions = findActionBindings(root);
         this.bindFileInput();
+        this.bindActions();
     }
 
     refreshBindings(): void {
@@ -50,11 +51,29 @@ export class Controller {
         this.fileInput = findFileInput(this.root);
         this.actions = findActionBindings(this.root);
         this.bindFileInput();
+        this.bindActions();
     }
 
-    start(): void {}
-    resume(): void {}
-    stop(): void {}
+    start(): void {
+        this.emit("tus:start");
+    }
+
+    pause(): void {
+        this.emit("tus:pause");
+    }
+
+    resume(): void {
+        this.emit("tus:resume");
+    }
+
+    cancel(): void {
+        this.emit("tus:cancel");
+    }
+
+    reset(): void {
+        this.emit("tus:reset");
+    }
+
     destroy(): void {
         this.removeBindings();
         this.actions = [];
@@ -70,6 +89,20 @@ export class Controller {
         this.cleanup.push(() => {
             fileInput.removeEventListener("change", onChange);
         });
+    }
+
+    private bindActions(): void {
+        for (const binding of this.actions) {
+            const onActivate = (event: Event) => {
+                event.preventDefault();
+                this.runAction(binding.action);
+            };
+
+            binding.element.addEventListener("click", onActivate);
+            this.cleanup.push(() => {
+                binding.element.removeEventListener("click", onActivate);
+            });
+        }
     }
 
     private selectFile(): void {
@@ -89,6 +122,26 @@ export class Controller {
     private removeBindings(): void {
         this.cleanup.forEach((cleanup) => cleanup());
         this.cleanup = [];
+    }
+
+    private runAction(action: ActionBinding["action"]): void {
+        switch (action) {
+            case "start":
+                this.start();
+                break;
+            case "pause":
+                this.pause();
+                break;
+            case "resume":
+                this.resume();
+                break;
+            case "cancel":
+                this.cancel();
+                break;
+            case "reset":
+                this.reset();
+                break;
+        }
     }
 
     private emit(name: EventName, detail: Partial<EventDetail> = {}): void {
