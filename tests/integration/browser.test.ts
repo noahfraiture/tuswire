@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+    spawn,
+    type ChildProcessWithoutNullStreams,
+} from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,6 +36,12 @@ type TestServer = {
     reset: () => void;
 };
 
+type TusdServer = {
+    baseURL: string;
+    close: () => Promise<void>;
+    uploadDir: string;
+};
+
 declare global {
     interface Window {
         __tuswireEvents: RecordedEvent[];
@@ -43,6 +54,7 @@ declare global {
 }
 
 const rootDir = normalize(join(dirname(fileURLToPath(import.meta.url)), "../.."));
+const tusdModule = "github.com/tus/tusd/v2/cmd/tusd@v2.9.2";
 const pageErrors = new WeakMap<Page, string[]>();
 let server: TestServer;
 
@@ -120,6 +132,40 @@ test("standalone browser bundle binds upload roots already in the document", asy
     expect(Buffer.concat(upload.chunks).toString()).toBe(
         "hello from initial markup",
     );
+});
+
+test("standalone browser bundle uploads to tusd", async ({ page }) => {
+    const tusd = await startTusdServer();
+
+    try {
+        await openGlobalPage(page);
+        await installFixture(
+            page,
+            `
+                <form tus-upload tus-endpoint="${tusd.baseURL}/files/" tus-metadata='{"kind":"tusd"}'>
+                    <input type="file" tus-file>
+                    <button type="button" tus-start>Upload</button>
+                </form>
+            `,
+        );
+
+        await page.setInputFiles("[tus-file]", {
+            name: "tusd.txt",
+            mimeType: "text/plain",
+            buffer: Buffer.from("hello from tusd"),
+        });
+        await page.click("[tus-start]");
+        await waitForBrowserEvent(page, "tus:complete");
+
+        await expect
+            .poll(async () => (await readTusdUpload(tusd)).body.toString())
+            .toBe("hello from tusd");
+
+        const upload = await readTusdUpload(tusd);
+        expect(upload.metadata).toMatchObject({ kind: "tusd" });
+    } finally {
+        await tusd.close();
+    }
 });
 
 test("ESM build exposes command functions that accept browser events", async ({
@@ -296,6 +342,167 @@ function onlyUpload(): UploadRecord {
     const uploads = Array.from(server.uploads.values());
     expect(uploads).toHaveLength(1);
     return uploads[0];
+}
+
+async function startTusdServer(): Promise<TusdServer> {
+    const uploadDir = await mkdtemp(join(tmpdir(), "tuswire-tusd-"));
+    const port = await unusedTcpPort();
+    const baseURL = `http://127.0.0.1:${port}`;
+    const logs: string[] = [];
+    const child = spawnTusd(port, uploadDir);
+
+    child.stdout.on("data", (chunk) => {
+        logs.push(chunk.toString());
+    });
+    child.stderr.on("data", (chunk) => {
+        logs.push(chunk.toString());
+    });
+
+    try {
+        await waitForTusd(baseURL, child, logs);
+    } catch (error) {
+        await closeTusd(child);
+        await rm(uploadDir, { force: true, recursive: true });
+        throw error;
+    }
+
+    return {
+        baseURL,
+        close: async () => {
+            await closeTusd(child);
+            await rm(uploadDir, { force: true, recursive: true });
+        },
+        uploadDir,
+    };
+}
+
+function spawnTusd(
+    port: number,
+    uploadDir: string,
+): ChildProcessWithoutNullStreams {
+    const tusdArgs = [
+        "-host=127.0.0.1",
+        `-port=${port}`,
+        "-base-path=/files/",
+        `-upload-dir=${uploadDir}`,
+        "-show-startup-logs=false",
+        "-verbose=false",
+    ];
+
+    if (process.env.TUSD_BIN) {
+        return spawn(process.env.TUSD_BIN, tusdArgs);
+    }
+
+    return spawn("go", ["run", tusdModule, ...tusdArgs]);
+}
+
+async function waitForTusd(
+    baseURL: string,
+    child: ChildProcessWithoutNullStreams,
+    logs: string[],
+): Promise<void> {
+    let exited: { code: number | null; signal: NodeJS.Signals | null } | null =
+        null;
+    child.once("exit", (code, signal) => {
+        exited = { code, signal };
+    });
+
+    const deadline = Date.now() + 30_000;
+
+    while (Date.now() < deadline) {
+        if (exited) {
+            throw new Error(
+                `tusd exited before startup: ${JSON.stringify(exited)}\n${logs.join("")}`,
+            );
+        }
+
+        const ready = await fetch(`${baseURL}/files/`, {
+            method: "OPTIONS",
+        })
+            .then((response) => response.ok)
+            .catch(() => false);
+
+        if (ready) {
+            return;
+        }
+
+        await delay(100);
+    }
+
+    throw new Error(`tusd did not start within 30000ms\n${logs.join("")}`);
+}
+
+async function closeTusd(
+    child: ChildProcessWithoutNullStreams,
+): Promise<void> {
+    if (child.exitCode !== null || child.signalCode !== null) {
+        return;
+    }
+
+    const exited = new Promise<void>((resolve) => {
+        child.once("exit", () => resolve());
+    });
+
+    child.kill("SIGTERM");
+    await Promise.race([
+        exited,
+        delay(5_000).then(() => {
+            child.kill("SIGKILL");
+        }),
+    ]);
+}
+
+async function unusedTcpPort(): Promise<number> {
+    const httpServer = createServer();
+
+    await new Promise<void>((resolve) => {
+        httpServer.listen(0, "127.0.0.1", resolve);
+    });
+
+    const address = httpServer.address();
+
+    await new Promise<void>((resolve, reject) => {
+        httpServer.close((error) => {
+            if (error) {
+                reject(error);
+                return;
+            }
+
+            resolve();
+        });
+    });
+
+    if (!address || typeof address === "string") {
+        throw new Error("port probe did not bind to a TCP address");
+    }
+
+    return address.port;
+}
+
+async function readTusdUpload(
+    tusd: TusdServer,
+): Promise<{ body: Buffer; metadata: Record<string, string> }> {
+    const entries = await readdir(tusd.uploadDir);
+    const uploadNames = entries.filter(
+        (name) => !name.endsWith(".info") && !name.endsWith(".lock"),
+    );
+
+    expect(uploadNames).toHaveLength(1);
+
+    const uploadName = uploadNames[0];
+    const body = await readFile(join(tusd.uploadDir, uploadName));
+    const info = JSON.parse(
+        await readFile(join(tusd.uploadDir, `${uploadName}.info`), "utf8"),
+    ) as { MetaData?: Record<string, string>; metadata?: Record<string, string> };
+
+    return {
+        body,
+        metadata: info.MetaData ?? info.metadata ?? {},
+    };
+}
+
+function delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function startTestServer(): Promise<TestServer> {
