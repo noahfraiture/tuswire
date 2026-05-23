@@ -186,6 +186,18 @@ describe("Controller upload actions", () => {
         expect(MockUpload.instances[0].start).toHaveBeenCalledOnce();
     });
 
+    it("does not override tus-js-client defaults with absent optional attributes", async () => {
+        const { root, fileInput } = renderUploadRoot();
+        const controller = new Controller(root);
+        selectFile(fileInput);
+
+        await controller.start();
+
+        expect(MockUpload.instances[0].options).not.toHaveProperty("chunkSize");
+        expect(MockUpload.instances[0].options).not.toHaveProperty("metadata");
+        expect(MockUpload.instances[0].options).not.toHaveProperty("headers");
+    });
+
     it("emits an error when previous upload lookup fails", async () => {
         const { root, fileInput } = renderUploadRoot({
             rootAttributes: "tus-resume-previous",

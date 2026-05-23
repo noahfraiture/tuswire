@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindUpload, scan, start, unbindUpload } from "./lifecycle";
+import { bindUpload, scan, unbindUpload, watch } from "./lifecycle";
 
 describe("lifecycle binding", () => {
     it("scans a matching root element directly", () => {
@@ -45,7 +45,7 @@ describe("lifecycle binding", () => {
 
     it("observes upload roots added after startup", async () => {
         document.body.innerHTML = "<main></main>";
-        const observer = start(document);
+        const observer = watch(document);
         const main = document.querySelector("main")!;
 
         main.insertAdjacentHTML(
@@ -72,7 +72,7 @@ describe("lifecycle binding", () => {
             </main>
         `;
         const root = document.querySelector("[tus-upload]")!;
-        const observer = start(document);
+        const observer = watch(document);
         const bound = bindUpload(root);
 
         root.remove();
@@ -92,7 +92,7 @@ describe("lifecycle binding", () => {
         `;
         const container = document.querySelector("section")!;
         const root = document.querySelector("[tus-upload]")!;
-        const observer = start(document);
+        const observer = watch(document);
         const bound = bindUpload(root);
 
         container.remove();
@@ -110,7 +110,7 @@ describe("lifecycle binding", () => {
             </form>
         `;
         const root = document.querySelector("[tus-upload]")!;
-        const observer = start(root);
+        const observer = watch(root);
         const controller = bindUpload(root);
 
         root.insertAdjacentHTML(
@@ -127,7 +127,7 @@ describe("lifecycle binding", () => {
 
     it("ignores non-element mutation nodes", async () => {
         const fragment = document.createDocumentFragment();
-        const observer = start(fragment);
+        const observer = watch(fragment);
 
         fragment.append(document.createTextNode("hello"));
         await Promise.resolve();
@@ -142,6 +142,6 @@ describe("lifecycle binding", () => {
             querySelectorAll: () => [],
         } as unknown as ParentNode;
 
-        expect(() => start(root)).toThrow("start root must be a DOM node");
+        expect(() => watch(root)).toThrow("watch root must be a DOM node");
     });
 });

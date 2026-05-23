@@ -101,9 +101,7 @@ The command attributes are:
 
 ### JavaScript Commands
 
-The framework-independent JavaScript command API should accept an element or event so the library can find the nearest `[tus-upload]` controller.
-
-Planned shape:
+The framework-independent JavaScript command API accepts an element or event so the library can find the nearest `[tus-upload]` controller.
 
 ```js
 tuswire.start(elementOrEvent);
@@ -121,6 +119,29 @@ Examples:
 ```
 
 Framework-specific helpers such as Alpine magic properties are not part of the initial API.
+
+### Browser Setup
+
+Bundlers can import the ESM package entry:
+
+```js
+import { watch } from "tuswire";
+
+watch();
+```
+
+ESM imports do not bind the DOM on their own. Call `watch()` or `bindUpload()` explicitly from application code.
+
+Direct browser usage can load the standalone bundle. It exposes the global `tuswire` object and starts watching the document automatically:
+
+```html
+<script defer src="/dist/tuswire.global.js"></script>
+
+<form tus-upload tus-endpoint="/files/">
+  <input type="file" tus-file>
+  <button type="button" tus-start>Upload</button>
+</form>
+```
 
 ### Events
 
@@ -152,4 +173,4 @@ Event details should include useful context such as:
 
 ## Project Status
 
-This repository is at the planning/scaffolding stage.
+The initial controller, action binding, upload actions, package build, and browser integration tests are implemented.

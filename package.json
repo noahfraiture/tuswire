@@ -2,10 +2,32 @@
   "name": "tuswire",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "browser": "./dist/browser.js",
+  "unpkg": "./dist/tuswire.global.js",
+  "jsdelivr": "./dist/tuswire.global.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsup",
     "coverage": "vitest run --coverage",
+    "prepublishOnly": "pnpm test && pnpm typecheck && pnpm coverage && pnpm build",
     "test": "vitest run",
+    "test:integration": "pnpm build && playwright test",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
@@ -17,6 +39,7 @@
     "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@types/node": "^25.9.1",
     "@vitest/coverage-v8": "^4.1.6",
     "jsdom": "^29.1.1",

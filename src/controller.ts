@@ -77,9 +77,6 @@ export class Controller {
         let upload!: Upload;
         const options: TusUploadOptions = {
             endpoint: this.endpoint,
-            chunkSize: this.chunkSize,
-            metadata: this.metadata,
-            headers: this.headers,
             onUploadUrlAvailable: () => {
                 if (this.upload === upload) {
                     this.uploadUrl = upload.url;
@@ -92,6 +89,18 @@ export class Controller {
                 this.failUpload(upload, error);
             },
         };
+
+        if (this.chunkSize !== undefined) {
+            options.chunkSize = this.chunkSize;
+        }
+
+        if (this.metadata !== undefined) {
+            options.metadata = this.metadata;
+        }
+
+        if (this.headers !== undefined) {
+            options.headers = this.headers;
+        }
 
         upload = new Upload(file, options);
         this.upload = upload;

@@ -35,7 +35,7 @@ export function unbindUpload(root: Element): void {
     controllers.delete(root);
 }
 
-export function start(root: ParentNode = document): MutationObserver {
+export function watch(root: ParentNode = document): MutationObserver {
     scan(root);
 
     const observer = new MutationObserver((mutations) => {
@@ -71,7 +71,7 @@ export function start(root: ParentNode = document): MutationObserver {
     const target = root instanceof Document ? root.documentElement : root;
 
     if (!(target instanceof Node)) {
-        throw new Error("start root must be a DOM node");
+        throw new Error("watch root must be a DOM node");
     }
 
     observer.observe(target, {
