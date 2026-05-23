@@ -84,9 +84,7 @@ function readAction(element: Element): Action {
 }
 
 function getActionAttribute(action: Action): string {
-    return (
-        actionAttributes.find((item) => item.action === action)?.attribute ?? ""
-    );
+    return actionAttributes.find((item) => item.action === action)!.attribute;
 }
 
 function isActivableElement(element: Element): element is HTMLElement {

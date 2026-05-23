@@ -1,4 +1,4 @@
-import type { Upload } from "tus-js-client";
+import { Upload } from "tus-js-client";
 import {
     parseChunkSize,
     parseJsonAttribute,
@@ -11,6 +11,8 @@ import type {
     EventName,
     UploadState,
 } from "./types";
+
+type TusUploadOptions = ConstructorParameters<typeof Upload>[1];
 
 export class Controller {
     root: Element;
@@ -60,23 +62,155 @@ export class Controller {
         this.bindActions();
     }
 
-    start(): void {
+    async start(): Promise<void> {
+        const file = this.file;
+
+        if (!file) {
+            this.fail(
+                new Error("[tus-upload] cannot start without a selected file"),
+            );
+            return;
+        }
+
+        this.error = null;
+
+        let upload!: Upload;
+        const options: TusUploadOptions = {
+            endpoint: this.endpoint,
+            chunkSize: this.chunkSize,
+            metadata: this.metadata,
+            headers: this.headers,
+            onUploadUrlAvailable: () => {
+                if (this.upload === upload) {
+                    this.uploadUrl = upload.url;
+                }
+            },
+            onSuccess: () => {
+                this.completeUpload(upload);
+            },
+            onError: (error) => {
+                this.failUpload(upload, error);
+            },
+        };
+
+        upload = new Upload(file, options);
+        this.upload = upload;
+        this.uploadUrl = upload.url;
+
+        try {
+            if (this.resumePrevious) {
+                const previousUploads = await upload.findPreviousUploads();
+                const previousUpload = previousUploads[0];
+
+                if (previousUpload) {
+                    upload.resumeFromPreviousUpload(previousUpload);
+                    this.uploadUrl = upload.url ?? previousUpload.uploadUrl;
+                }
+            }
+        } catch (error) {
+            this.failUpload(upload, error);
+            return;
+        }
+
+        if (this.upload !== upload) {
+            return;
+        }
+
+        this.state = "uploading";
+        try {
+            upload.start();
+        } catch (error) {
+            this.failUpload(upload, error);
+            return;
+        }
+
         this.emit("tus:start");
     }
 
-    pause(): void {
+    async pause(): Promise<void> {
+        const upload = this.upload;
+
+        if (!upload || this.state !== "uploading") {
+            return;
+        }
+
+        try {
+            await upload.abort(false);
+        } catch (error) {
+            this.failUpload(upload, error);
+            return;
+        }
+
+        if (this.upload !== upload) {
+            return;
+        }
+
+        this.state = "paused";
         this.emit("tus:pause");
     }
 
     resume(): void {
+        const upload = this.upload;
+
+        if (!upload || this.state !== "paused") {
+            return;
+        }
+
+        this.error = null;
+        this.state = "uploading";
+        try {
+            upload.start();
+        } catch (error) {
+            this.failUpload(upload, error);
+            return;
+        }
+
         this.emit("tus:resume");
     }
 
-    cancel(): void {
+    async cancel(): Promise<void> {
+        const upload = this.upload;
+
+        if (!upload) {
+            return;
+        }
+
+        try {
+            await upload.abort(true);
+        } catch (error) {
+            this.failUpload(upload, error);
+            return;
+        }
+
+        if (this.upload !== upload) {
+            return;
+        }
+
+        this.upload = null;
+        this.uploadUrl = null;
+        this.error = null;
+        this.state = "cancelled";
         this.emit("tus:cancel");
     }
 
-    reset(): void {
+    async reset(): Promise<void> {
+        const upload = this.upload;
+
+        if (upload) {
+            try {
+                await upload.abort(false);
+            } catch (error) {
+                this.failUpload(upload, error);
+                return;
+            }
+        }
+
+        this.fileInput.value = "";
+        this.file = null;
+        this.upload = null;
+        this.uploadUrl = null;
+        this.error = null;
+        this.state = "idle";
         this.emit("tus:reset");
     }
 
@@ -115,13 +249,15 @@ export class Controller {
         const file = this.fileInput.files?.[0] ?? null;
 
         this.file = file;
+        this.upload = null;
+        this.uploadUrl = null;
         this.error = null;
         this.state = file ? "selected" : "idle";
 
         this.emit("tus:selected");
 
         if (file && this.auto) {
-            this.start();
+            void this.start();
         }
     }
 
@@ -133,21 +269,50 @@ export class Controller {
     private runAction(action: ActionBinding["action"]): void {
         switch (action) {
             case "start":
-                this.start();
+                void this.start();
                 break;
             case "pause":
-                this.pause();
+                void this.pause();
                 break;
             case "resume":
                 this.resume();
                 break;
             case "cancel":
-                this.cancel();
+                void this.cancel();
                 break;
             case "reset":
-                this.reset();
+                void this.reset();
                 break;
         }
+    }
+
+    private completeUpload(upload: Upload): void {
+        if (this.upload !== upload) {
+            return;
+        }
+
+        this.uploadUrl = upload.url;
+        this.error = null;
+        this.state = "complete";
+        this.emit("tus:complete");
+    }
+
+    private failUpload(upload: Upload, error: unknown): void {
+        if (this.upload !== upload) {
+            return;
+        }
+
+        this.uploadUrl = upload.url;
+        this.fail(error);
+    }
+
+    private fail(error: unknown): void {
+        const normalizedError =
+            error instanceof Error ? error : new Error(String(error));
+
+        this.error = normalizedError;
+        this.state = "error";
+        this.emit("tus:error", { error: normalizedError });
     }
 
     private emit(name: EventName, detail: Partial<EventDetail> = {}): void {
