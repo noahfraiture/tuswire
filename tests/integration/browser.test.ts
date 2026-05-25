@@ -202,6 +202,130 @@ test("ESM build exposes command functions that accept browser events", async ({
     expect(Buffer.concat(upload.chunks).toString()).toBe("hello from esm");
 });
 
+test("ESM import leaves declarative actions inert until explicitly bound", async ({
+    page,
+}) => {
+    await openEsmPage(page);
+    await installFixture(
+        page,
+        `
+            <form tus-upload tus-endpoint="/files/">
+                <input type="file" tus-file>
+                <button type="button" tus-start>Upload</button>
+            </form>
+        `,
+    );
+
+    await page.setInputFiles("[tus-file]", {
+        name: "inert.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("not uploaded yet"),
+    });
+    await page.click("[tus-start]");
+
+    await page.waitForTimeout(300);
+    expect(server.uploads.size).toBe(0);
+
+    await page.evaluate(() => {
+        window.tuswire.bindUpload(document.querySelector("[tus-upload]")!);
+    });
+    await page.setInputFiles("[tus-file]", {
+        name: "bound.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("uploaded after explicit bind"),
+    });
+    await page.click("[tus-start]");
+    await waitForBrowserEvent(page, "tus:complete");
+
+    const upload = onlyUpload();
+    expect(Buffer.concat(upload.chunks).toString()).toBe(
+        "uploaded after explicit bind",
+    );
+});
+
+test("standalone browser bundle emits an error when upload creation fails", async ({
+    page,
+}) => {
+    await openGlobalPage(page);
+    await installFixture(
+        page,
+        `
+            <form tus-upload tus-endpoint="/files/" tus-headers='{"x-test-fail-create":"true"}'>
+                <input type="file" tus-file>
+                <button type="button" tus-start>Upload</button>
+            </form>
+        `,
+    );
+
+    await page.setInputFiles("[tus-file]", {
+        name: "failure.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("will not be stored"),
+    });
+    await page.click("[tus-start]");
+    await waitForBrowserEvent(page, "tus:error");
+
+    const events = await readBrowserEvents(page);
+    expect(events.map((event) => event.name)).toEqual([
+        "tus:selected",
+        "tus:start",
+        "tus:error",
+    ]);
+    expect(events[events.length - 1]).toMatchObject({
+        state: "error",
+        fileName: "failure.txt",
+    });
+    expect(server.uploads.size).toBe(0);
+});
+
+test("standalone browser bundle can pause and resume an active upload", async ({
+    page,
+}) => {
+    await openGlobalPage(page);
+    await installFixture(
+        page,
+        `
+            <form tus-upload tus-endpoint="/files/" tus-chunk-size="64kb" tus-headers='{"x-test-delay-patch":"true"}'>
+                <input type="file" tus-file>
+                <button type="button" tus-start>Upload</button>
+                <button type="button" tus-pause>Pause</button>
+                <button type="button" tus-resume>Resume</button>
+            </form>
+        `,
+    );
+
+    const fileBody = Buffer.alloc(128 * 1024, "r");
+    await page.setInputFiles("[tus-file]", {
+        name: "pause-resume.txt",
+        mimeType: "text/plain",
+        buffer: fileBody,
+    });
+    await page.click("[tus-start]");
+    await expect
+        .poll(() =>
+            Array.from(server.uploads.values()).some(
+                (upload) => upload.patchStarted > 0,
+            ),
+        )
+        .toBe(true);
+    await page.click("[tus-pause]");
+    await waitForBrowserEvent(page, "tus:pause");
+    await page.click("[tus-resume]");
+    await waitForBrowserEvent(page, "tus:complete");
+
+    const events = await readBrowserEvents(page);
+    const upload = onlyUpload();
+    expect(events.map((event) => event.name)).toEqual([
+        "tus:selected",
+        "tus:start",
+        "tus:pause",
+        "tus:resume",
+        "tus:complete",
+    ]);
+    expect(upload.deleted).toBe(false);
+    expect(Buffer.concat(upload.chunks)).toEqual(fileBody);
+});
+
 test("standalone browser bundle can cancel and terminate an active upload", async ({
     page,
 }) => {
@@ -600,6 +724,13 @@ async function startTestServer(): Promise<TestServer> {
 
         if (request.method === "POST" && url.pathname === "/files/") {
             await readBody(request);
+
+            if (request.headers["x-test-fail-create"] === "true") {
+                response.writeHead(400, tusHeaders());
+                response.end();
+                return;
+            }
+
             const id = String(nextUploadId++);
             const upload: UploadRecord = {
                 id,

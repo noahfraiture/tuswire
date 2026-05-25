@@ -30,6 +30,9 @@ const { MockUpload } = vi.hoisted(() => {
         static instances: MockUpload[] = [];
         static previousUploads: PreviousUpload[] = [];
         static previousUploadsError: unknown = null;
+        static onFindPreviousUploads:
+            | ((upload: MockUpload) => void | Promise<void>)
+            | null = null;
         static callOrder: string[] = [];
         static startError: unknown = null;
 
@@ -48,6 +51,7 @@ const { MockUpload } = vi.hoisted(() => {
         abort = vi.fn(async () => {});
         findPreviousUploads = vi.fn(async (): Promise<PreviousUpload[]> => {
             MockUpload.callOrder.push("findPreviousUploads");
+            await MockUpload.onFindPreviousUploads?.(this);
 
             if (MockUpload.previousUploadsError) {
                 const error = MockUpload.previousUploadsError;
@@ -71,6 +75,7 @@ const { MockUpload } = vi.hoisted(() => {
             MockUpload.instances = [];
             MockUpload.previousUploads = [];
             MockUpload.previousUploadsError = null;
+            MockUpload.onFindPreviousUploads = null;
             MockUpload.callOrder = [];
             MockUpload.startError = null;
         }
@@ -186,6 +191,24 @@ describe("Controller upload actions", () => {
         expect(MockUpload.instances[0].start).toHaveBeenCalledOnce();
     });
 
+    it("does not start a stale upload after previous lookup resolves", async () => {
+        const { root, fileInput } = renderUploadRoot({
+            rootAttributes: "tus-resume-previous",
+        });
+        const controller = new Controller(root);
+        const events = recordEvents(root, ["tus:start", "tus:reset"]);
+        selectFile(fileInput);
+        MockUpload.onFindPreviousUploads = async () => {
+            await controller.reset();
+        };
+
+        await controller.start();
+
+        expect(MockUpload.instances[0].start).not.toHaveBeenCalled();
+        expect(controller.state).toBe("idle");
+        expect(events.map((event) => event.name)).toEqual(["tus:reset"]);
+    });
+
     it("does not override tus-js-client defaults with absent optional attributes", async () => {
         const { root, fileInput } = renderUploadRoot();
         const controller = new Controller(root);
@@ -292,6 +315,24 @@ describe("Controller upload actions", () => {
         expect(events[0].detail.state).toBe("paused");
     });
 
+    it("does not emit pause when the current upload changes while aborting", async () => {
+        const { root, fileInput } = renderUploadRoot();
+        const controller = new Controller(root);
+        const events = recordEvents(root, ["tus:pause"]);
+        selectFile(fileInput);
+        await controller.start();
+        MockUpload.instances[0].abort.mockImplementationOnce(async () => {
+            controller.upload = null;
+            controller.state = "idle";
+        });
+
+        await controller.pause();
+
+        expect(MockUpload.instances[0].abort).toHaveBeenCalledWith(false);
+        expect(controller.state).toBe("idle");
+        expect(events).toHaveLength(0);
+    });
+
     it("emits an error when pausing fails", async () => {
         const { root, fileInput } = renderUploadRoot();
         const controller = new Controller(root);
@@ -374,6 +415,24 @@ describe("Controller upload actions", () => {
         expect(controller.uploadUrl).toBeNull();
         expect(events).toHaveLength(1);
         expect(events[0].detail.state).toBe("cancelled");
+    });
+
+    it("does not emit cancel when the current upload changes while terminating", async () => {
+        const { root, fileInput } = renderUploadRoot();
+        const controller = new Controller(root);
+        const events = recordEvents(root, ["tus:cancel"]);
+        selectFile(fileInput);
+        await controller.start();
+        MockUpload.instances[0].abort.mockImplementationOnce(async () => {
+            controller.upload = null;
+            controller.state = "idle";
+        });
+
+        await controller.cancel();
+
+        expect(MockUpload.instances[0].abort).toHaveBeenCalledWith(true);
+        expect(controller.state).toBe("idle");
+        expect(events).toHaveLength(0);
     });
 
     it("emits an error when cancel cannot terminate the upload", async () => {
