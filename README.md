@@ -176,10 +176,11 @@ Event details should include useful context such as:
 Run browser integration tests with:
 
 ```sh
+pnpm exec playwright install chromium firefox
 pnpm test:integration
 ```
 
-The integration suite starts a small static fixture server and also uploads against tusd. Set `TUSD_BIN=/path/to/tusd` to use an existing binary; otherwise the test starts the pinned Go module `github.com/tus/tusd/v2/cmd/tusd@v2.9.2`.
+The integration suite runs in Chromium and Firefox. It starts a small static fixture server and also uploads against tusd. Set `TUSD_BIN=/path/to/tusd` to use an existing binary; otherwise the test starts the pinned Go module `github.com/tus/tusd/v2/cmd/tusd@v2.9.2`.
 
 ## Project Status
 
