@@ -14,6 +14,12 @@ import type {
 
 type TusUploadOptions = ConstructorParameters<typeof Upload>[1];
 
+/**
+ * Controller for one `[tus-upload]` root element.
+ *
+ * Most applications should use `bindUpload`, `watch`, or declarative action
+ * attributes instead of constructing this class directly.
+ */
 export class Controller {
     root: Element;
     endpoint: string;
@@ -25,10 +31,15 @@ export class Controller {
     fileInput: HTMLInputElement;
     actions: ActionBinding[];
 
+    /** Current coarse upload state. */
     state: UploadState = "idle";
+    /** Currently selected file, if any. */
     file: File | null = null;
+    /** Active tus-js-client upload instance, if any. */
     upload: Upload | null = null;
+    /** Upload URL reported by tus-js-client, if available. */
     uploadUrl: string | null = null;
+    /** Last upload error, if any. */
     error: Error | null = null;
     private cleanup: Array<() => void> = [];
 
@@ -54,6 +65,11 @@ export class Controller {
         this.bindActions();
     }
 
+    /**
+     * Re-read file and action bindings from the root element.
+     *
+     * This is called by `watch()` when the upload root's children change.
+     */
     refreshBindings(): void {
         this.removeBindings();
         this.fileInput = findFileInput(this.root);
@@ -62,6 +78,9 @@ export class Controller {
         this.bindActions();
     }
 
+    /**
+     * Start uploading the selected file.
+     */
     async start(): Promise<void> {
         const file = this.file;
 
@@ -136,6 +155,9 @@ export class Controller {
         this.emit("tus:start");
     }
 
+    /**
+     * Pause the active upload without terminating the upload resource.
+     */
     async pause(): Promise<void> {
         const upload = this.upload;
 
@@ -158,6 +180,9 @@ export class Controller {
         this.emit("tus:pause");
     }
 
+    /**
+     * Resume a paused upload.
+     */
     resume(): void {
         const upload = this.upload;
 
@@ -177,6 +202,9 @@ export class Controller {
         this.emit("tus:resume");
     }
 
+    /**
+     * Cancel the active upload and request upload termination.
+     */
     async cancel(): Promise<void> {
         const upload = this.upload;
 
@@ -202,6 +230,9 @@ export class Controller {
         this.emit("tus:cancel");
     }
 
+    /**
+     * Abort any active request and reset the controller to idle.
+     */
     async reset(): Promise<void> {
         const upload = this.upload;
 
@@ -223,6 +254,9 @@ export class Controller {
         this.emit("tus:reset");
     }
 
+    /**
+     * Remove DOM event listeners owned by this controller.
+     */
     destroy(): void {
         this.removeBindings();
         this.actions = [];

@@ -30,7 +30,7 @@ form.addEventListener("tus:error", (event) => {
 });
 ```
 
-## Initial Goals
+## Scope
 
 - Provide declarative HTML bindings for `tus-js-client`.
 - Keep the library framework-independent.
@@ -39,7 +39,7 @@ form.addEventListener("tus:error", (event) => {
 - Start with file selection, start, pause, resume, cancel, reset, and lifecycle events.
 - Leave progress UI and advanced bindings for a later milestone.
 
-## Planned API
+## API
 
 The API has two separate concepts:
 
@@ -104,11 +104,13 @@ The command attributes are:
 The framework-independent JavaScript command API accepts an element or event so the library can find the nearest `[tus-upload]` controller.
 
 ```js
-tuswire.start(elementOrEvent);
-tuswire.pause(elementOrEvent);
-tuswire.resume(elementOrEvent);
-tuswire.cancel(elementOrEvent);
-tuswire.reset(elementOrEvent);
+import { cancel, pause, reset, resume, start } from "tuswire";
+
+await start(elementOrEvent);
+await pause(elementOrEvent);
+await resume(elementOrEvent);
+await cancel(elementOrEvent);
+await reset(elementOrEvent);
 ```
 
 Examples:
@@ -119,6 +121,26 @@ Examples:
 ```
 
 Framework-specific helpers such as Alpine magic properties are not part of the initial API.
+
+### Lifecycle API
+
+Bundler users can bind upload roots explicitly:
+
+```js
+import { bindUpload, scan, unbindUpload, watch } from "tuswire";
+
+const controller = bindUpload(document.querySelector("[tus-upload]"));
+const controllers = scan(document);
+const observer = watch(document);
+
+unbindUpload(controller.root);
+observer.disconnect();
+```
+
+- `bindUpload(root)`: bind one `[tus-upload]` root and return its controller.
+- `scan(root)`: bind every upload root inside a subtree.
+- `watch(root)`: bind existing roots and observe future DOM changes.
+- `unbindUpload(root)`: destroy and forget one bound controller.
 
 ### Browser Setup
 
@@ -162,12 +184,12 @@ Event details should include useful context such as:
 
 ```js
 {
-  state,
-  file,
-  upload,
-  uploadUrl,
-  error,
-  message
+  state: "idle" | "selected" | "uploading" | "paused" | "complete" | "error" | "cancelled",
+  file: File | null,
+  upload: Upload | null,
+  uploadUrl: string | null,
+  error: Error | null,
+  message?: string
 }
 ```
 
